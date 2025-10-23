@@ -1,0 +1,179 @@
+openapi: 3.0.4
+info:
+  title: Movie Ticket Booking API
+  description: API used to create movie ticket bookings. This includes payment. The typical sequence is a user selects a showtime and seats, then calls POST to create a booking. Users can retrieve or cancel a booking with GET/DELETE.
+  version: 1.0.12
+  
+servers:
+  - url: https://api.movie_example.com/v1
+tags:
+  - name: Bookings
+    description: Create, fetch, and cancel bookings, including payments. 
+paths:
+  /bookings/{bookingID}:
+    get:
+      tags:
+        - Bookings
+      summary: Get booking by ID.
+      description: Returns the booking associated with the bookingID.
+      operationId: getBooking
+      parameters:
+        - name: bookingID
+          in: path
+          description: ID of booking to return
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Booking found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingRequest'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+    delete:
+      tags:
+        - Bookings
+      summary: Cancel a booking.
+      description: Cancels a booking and refunds if applicable.
+      operationId: deleteBooking
+      parameters:
+        - name: bookingID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Booking cancelled. Refunding processed.
+        '400':
+          description: Cannot cancel due to policy (Movie started already, etc.).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '409':
+          description: Cancellation conflict (already cancelled or refunded).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /bookings:
+    post:
+      tags: 
+      - Bookings
+      summary: Create a booking and process payment
+      description: Creates a booking and processes the payment information for the user.
+      operationId: createBooking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingRequest"
+      responses:
+        '201':
+          description: Booking created and payment captured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingRequest"
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '409':
+          description: Conflict (seat not available anymore)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    BookingRequest:
+      type: object
+      required:
+        - showtimeId
+        - seats
+        - customer
+        - paymentMethod
+        - currency
+        - totalAmount
+      properties:
+        showtimeId:
+          type: string
+          description: Unique ID of the selected showtime.
+        seats:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: string
+              number:
+                type: integer
+        customer:
+          type: object
+          properties:
+            email:
+              type: string
+              format: email
+            phone:
+              type: string
+        paymentMethod:
+          type: object
+          properties:
+            type:
+              type: string
+              enum: [card, wallet]
+            token:
+              type: string
+              description: Secure payment token (not raw card info)
+        currency:
+          type: string
+          description: Currency code (e.g., USD)
+        totalAmount:
+          type: integer
+          description: Total amount in minor units (e.g., cents)
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          oneOf:
+            - type: array
+              items:
+                type: string
+            - type: object
